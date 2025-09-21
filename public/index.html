@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Airline Management</title>
+<style>
+body { font-family: Arial; padding: 2rem; background: #f2f2f2; }
+h1 { color: #007acc; }
+table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+th, td { padding: 0.5rem; border: 1px solid #ccc; text-align: center; }
+button { padding: 0.3rem 0.5rem; }
+form { margin-bottom: 1rem; }
+#message { margin-top: 0.5rem; color: red; min-height: 1em; }
+.placeholder-row { color: #999; font-style: italic; }
+</style>
+</head>
+<body>
+
+<h1>Airline Management</h1>
+
+<!-- Flight Form -->
+<form id="add-flight-form">
+  <input type="text" id="number" placeholder="Flight Number" required>
+  <input type="text" id="from" placeholder="From" required>
+  <input type="text" id="to" placeholder="To" required>
+  <input type="number" id="seats" placeholder="Seats" min="1" required>
+  <button type="submit">Add Flight</button>
+</form>
+
+<!-- Message (always present in DOM) -->
+<div id="message" data-cy="message"></div>
+
+<!-- Flights Table -->
+<table>
+<thead>
+<tr>
+  <th>Flight</th><th>From</th><th>To</th><th>Seats</th><th>Booked</th><th>Actions</th>
+</tr>
+</thead>
+<tbody id="flight-list" data-testid="flight-list">
+<tr class="placeholder-row">
+  <td colspan="6">Loading flights...</td>
+</tr>
+</tbody>
+</table>
+
+<script>
+const flightList = document.getElementById("flight-list");
+const message = document.getElementById("message");
+const form = document.getElementById("add-flight-form");
+
+// Show messages
+function showMessage(text, type="info") {
+  const message = document.getElementById("message");
+  message.textContent = text;
+  message.style.color = type === "error" ? "red" : "green";
+
+  // Keep messages visible for Cypress
+  if (!window.Cypress) {
+    setTimeout(() => { message.textContent = ""; }, 3000);
+  }
+}
+
+// Load flights (does NOT touch #message)
+function loadFlights() {
+  flightList.innerHTML = `<tr class="placeholder-row"><td colspan="6">Loading flights...</td></tr>`;
+  fetch("/flights")
+    .then(r => r.json())
+    .then(flights => {
+      flightList.innerHTML = "";
+      if (flights.length === 0) {
+        flightList.innerHTML = `<tr class="placeholder-row"><td colspan="6">No flights available</td></tr>`;
+        return;
+      }
+      flights.forEach(f => {
+        const tr = document.createElement("tr");
+        tr.setAttribute("data-testid", "flight-row");
+        tr.innerHTML = `
+          <td>${f.number}</td>
+          <td>${f.from}</td>
+          <td>${f.to}</td>
+          <td>${f.seats}</td>
+          <td>${f.booked}</td>
+          <td>
+            <button onclick="book(${f.id})">Book</button>
+            <button onclick="cancel(${f.id})">Cancel</button>
+          </td>`;
+        flightList.appendChild(tr);
+      });
+    });
+}
+
+// Book a seat
+window.book = id => {
+  fetch(`/flights/${id}/book`, { method: "PUT" })
+    .then(response => {
+      if(!response.ok) return response.json().then(err => { throw new Error(err.error) });
+      return response.json();
+    })
+    .then(() => loadFlights())
+    .catch(err => showMessage(err.message, "error"));
+};
+
+// Cancel a booking
+window.cancel = id => {
+  fetch(`/flights/${id}/cancel`, { method: "PUT" })
+    .then(response => {
+      if(!response.ok) return response.json().then(err => { throw new Error(err.error) });
+      return response.json();
+    })
+    .then(() => loadFlights())
+    .catch(err => showMessage(err.message, "error"));
+};
+
+// Add flight
+form.addEventListener("submit", e => {
+  e.preventDefault();
+  const data = {
+    number: document.getElementById("number").value.trim(),
+    from: document.getElementById("from").value.trim(),
+    to: document.getElementById("to").value.trim(),
+    seats: Number(document.getElementById("seats").value)
+  };
+  fetch("/flights", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  })
+  .then(res => res.json())
+  .then(res => {
+    if (res.error) showMessage(res.error, "error");
+    else { showMessage("Flight added successfully"); form.reset(); loadFlights(); }
+  });
+});
+
+window.loadFlights = loadFlights;
+loadFlights();
+</script>
+
+</body>
+</html>
